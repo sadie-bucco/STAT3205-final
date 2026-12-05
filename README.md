@@ -5,14 +5,7 @@ Final project for STAT 3205 - Introduction to Data Management
 
 
 ## Data
-
-
-## Repository Structure
-
-
-## Requirements
-
-Python dependencies are listed in `requirements.txt`.
+Years: 2016-2020
 
 
 ## Steps to Reproduce 
