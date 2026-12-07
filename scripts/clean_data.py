@@ -212,7 +212,7 @@ assert wrong_dates == 0, f"{wrong_dates} events end before they begin"
 # (5) Every events episode_id exists in the episodes table
 no_match = cur.execute("SELECT count(episode_id) FROM events WHERE episode_id NOT IN (SELECT episode_id FROM episodes)").fetchone()[0]
 
-assert no_match == 0, f"{non_matches} events have no matching episode_id" 
+assert no_match == 0, f"{no_match} events have no matching episode_id" 
 
 
 # close connection
