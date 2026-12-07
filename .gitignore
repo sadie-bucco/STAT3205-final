@@ -3,3 +3,6 @@
 
 # raw data
 data/
+
+# database file
+scripts/storm_data.db
