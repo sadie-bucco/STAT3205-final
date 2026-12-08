@@ -9,7 +9,7 @@ from pathlib import Path
 con = sqlite3.connect("storm_data.db")
 cur = con.cursor()
 
-# open chema.sql file and read it into sql_script
+# open schema.sql file and read it into sql_script
 with open("schema.sql", "r") as file:
     script_sql = file.read()
     
@@ -26,21 +26,18 @@ con.commit()
 
 # Load Data
 
-# view types of files in ../data repository
-for file in sorted(Path("../data").glob("*.csv.gz")):
-    print(file.name)
-
 # define function to load each file by type of data stored
 def load_file(data_type):
 
-    # identify files with specified data_type in file name
-    files = sorted(Path("../data").glob(f"StormEvents_{data_type}*.csv.gz"))
+    # find files with right data type
+    with open("../data/download_log.txt", "r") as file:
+        file_names = [line.strip() for line in file if data_type in line]
 
-    # read each file into a data frame
-    data_frames = [pd.read_csv(f) for f in files]
+    # read data in each selected file 
+    data = [pd.read_csv("../data/" + f) for f in file_names]
 
-    # use pd.concat to combine the data frames created from each file
-    return pd.concat((data_frames), ignore_index=True)
+    # use pd.concat to combine data into one DataFrame
+    return pd.concat((data), ignore_index=True)
 
 # call function for details and fatalities data
 details_df = load_file("details")
@@ -54,7 +51,7 @@ print(fatalities_df.shape)
 
 # clean DAMAGE_PROPERTY and DAMAGE_CROPS 
 
-# create data frame mapping each letter to its multiplier
+# create dictionary mapping each letter to its multiplier
 multipliers = {"K" : 1000, "M" : 1000000, "B" : 1000000000, "" : 1}
 
 # extract the number and letter for each value in damage_property using regex
@@ -69,12 +66,12 @@ damage_crops_split = details_df["DAMAGE_CROPS"].str.extract(r'^(?P<number>[\d.]+
 details_df["damage_crops"] = damage_crops_split["number"].astype(float) * damage_crops_split["letter"].map(multipliers) 
 
 # assess missingness
-print(details_df["damage_property"].isnull().sum()) # 60677
-print(details_df["damage_crops"].isnull().sum()) # 59297
+print(details_df["damage_property"].isnull().sum()) # 60675
+print(details_df["damage_crops"].isnull().sum()) # 59295
 
 # check true zeros 
-print((details_df["damage_property"] == 0).sum()) # 180777
-print((details_df["damage_crops"] == 0).sum()) # 242014
+print((details_df["damage_property"] == 0).sum()) # 180800
+print((details_df["damage_crops"] == 0).sum()) # 242037
 
 # keep missing values as NA (check that all missing values have same nan code)
 print(details_df["damage_property"].unique())
