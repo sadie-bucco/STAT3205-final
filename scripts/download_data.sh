@@ -1,3 +1,4 @@
+# make data directory
 mkdir -p ../data
 
 # link website using curl 
