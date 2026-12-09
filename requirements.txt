@@ -1,3 +1,6 @@
 pandas==3.1.2
 sqlite3
 numpy
+matplotlib==3.11.2
+plotly==7.2.0
+scipy==1.18.1
