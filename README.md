@@ -20,3 +20,6 @@ To run queries:
   - .headers on
   - .mode tables
   - .read queries.sql
+
+  To produce figures and tables:
+  1. python3 research_questions.py
