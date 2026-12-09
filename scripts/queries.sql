@@ -46,6 +46,12 @@ group by s.state
 order by property_damage desc
 limit 1;
 
+-- (8) What was the mean age of fatalities for excessive heat events?
+select avg(f.fatality_age) as mean_age 
+from fatalities f 
+join events e on e.event_id = f.event_id 
+where e.event_type = 'Excessive Heat';
+
 
 -- Index 1 (plan for query 6 before and after indexing)
 
