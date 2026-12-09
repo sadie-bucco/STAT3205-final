@@ -51,19 +51,26 @@ print(fatalities_df.shape)
 
 # clean DAMAGE_PROPERTY and DAMAGE_CROPS 
 
-# create dictionary mapping each letter to its multiplier
-multipliers = {"K" : 1000, "M" : 1000000, "B" : 1000000000, "" : 1}
+# define function to map letters to associated multiplication value
+def multiplier(letter):
+    if letter == "K":
+        return 1000 # K = one thousand
+    elif letter == "M":
+        return 1000000 # M = one million
+    elif letter == "B":
+        return 1000000000 # B = one billion
+    else:
+        return 1 # no letter = no multiplication needed
 
-# extract the number and letter for each value in damage_property using regex
-damage_property_split = details_df["DAMAGE_PROPERTY"].str.extract(r'^(?P<number>[\d.]+)(?P<letter>[KMB]?)$')
+# def function to apply multipliers to values 
+def new_values(column):
+    split = column.str.extract(r'^(?P<number>[\d.]+)(?P<letter>[KMB]?)$')
+    multiply = [multiplier(l) for l in split["letter"]]
+    
+    return split["number"].astype(float)*multiply
 
-# create new column with number multiplied by its multiplier by mapping letter to dictionary key and multiply by associated value
-details_df["damage_property"] = damage_property_split["number"].astype(float) * damage_property_split["letter"].map(multipliers) 
-
-# repeat process for damage_crops 
-damage_crops_split = details_df["DAMAGE_CROPS"].str.extract(r'^(?P<number>[\d.]+)(?P<letter>[KMB]?)$')
-
-details_df["damage_crops"] = damage_crops_split["number"].astype(float) * damage_crops_split["letter"].map(multipliers) 
+details_df["damage_property"] = new_values(details_df["DAMAGE_PROPERTY"])
+details_df["damage_crops"] = new_values(details_df["DAMAGE_CROPS"])
 
 # assess missingness
 print(details_df["damage_property"].isnull().sum()) # 60675
