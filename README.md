@@ -4,11 +4,19 @@ Final project for STAT 3205 - Introduction to Data Management
 ## Project Description
 
 
-## Data
-Years: 2016-2020
 
+## Data
+
+NOAA Storm Data for the years 2016, 2017, 2018, 2019, and 2020
 
 ## Steps to Reproduce 
 
-bash download_data.sh
-python3 clean_data.py
+To download data from website and load into SQL database:
+1. bash download_data.sh
+2. python3 clean_data.py
+
+To run queries:
+1. sqlite3 storm_data.db
+  - .headers on
+  - .mode tables
+  - .read queries.sql

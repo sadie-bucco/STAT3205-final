@@ -23,13 +23,19 @@ Finally, columns with information specific to an individual event, such as
 event_type, event_narrative, begin_date_time, end_date_time, etc. were not moved
 to other tables because they can vary for each event.
 
+## Year Decision
+
+Contains the year 2017 which had the longest streak of consecutive
+hurricanes since 1966 and contained multiple major hurricanes including Harvey,
+Irma, and Maria, which resulted in billions of dollars of collective damage.
+
 ## Data Cleaning Decisions
 
 Kept missing values in damage_property and damage_crops as NA rather than 
 converting to zero. Zero damage is a valid report, so converting missing values 
-to 0 would assume all unkown values have no damage which is not necessarily true, 
-it just means it was unreported. All missing values were already standardized 
-and reported as nan.
+to 0 would assume all unkown values have no damage which is not necessarily
+true, it just means it was unreported. All missing values were already
+standardized and reported as nan.
 
 Date and time values were converted to pandas datetime values with the format 
 %d-%b-%y %H:%M:%S. Once standardized to this format, they were restored as 
@@ -60,3 +66,6 @@ event_id's in fatalities were not in details. Upon further inspection, these
 fatalities were in earlier months of the year 2016 including january and march. 
 These deaths were likely attributed to events that occured in 2015 which I did 
 not include in my analysis. Therefore, I dropped these four rows.
+
+## Research Questions
+
