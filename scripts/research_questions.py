@@ -4,7 +4,12 @@ import numpy as np
 import matplotlib.pyplot as plt
 from scipy.stats import norm 
 import plotly.express as px 
+import os
 
+# make output folder for tables and figures
+os.makedirs("../output", exist_ok=True)
+
+# connect to database
 con = sqlite3.connect("storm_data.db")
 cur = con.cursor()
 
