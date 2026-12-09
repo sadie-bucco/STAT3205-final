@@ -37,7 +37,7 @@ def load_file(data_type):
     data = [pd.read_csv("../data/" + f) for f in file_names]
 
     # use pd.concat to combine data into one DataFrame
-    return pd.concat((data), ignore_index=True)
+    return pd.concat(data, ignore_index=True)
 
 # call function for details and fatalities data
 details_df = load_file("details")
