@@ -177,7 +177,6 @@ fatalities.to_sql("fatalities", con, if_exists="append", index=False)
 # commit changes
 con.commit()
 
-
 # Data Checks
 
 # (1) Rows loaded in each table match the raw data
