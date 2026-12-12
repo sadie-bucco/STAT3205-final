@@ -13,7 +13,10 @@ os.makedirs("../output", exist_ok=True)
 con = sqlite3.connect("storm_data.db")
 cur = con.cursor()
 
-# (i) In the fatalities file, where were people when they died and does it depend on the event type? 
+
+# (i)
+
+# In the fatalities file, where were people when they died and does it depend on the event type? 
 
 # query: find the number of deaths for each location for each event type
 cur.execute("""
@@ -28,8 +31,6 @@ cur.execute("""
 # save results to dataframe 
 df = pd.DataFrame(cur.fetchall(), columns=["event_type", "location", "fatalities"])
 
-df.to_html("../output/table_1.html", index=False)
-
 # graph: select the event types with the 10 highest overall fatalities, then show a graphical representation of those fatalities split by location
 
 # find the top 10 event types with the most fatalities overall
@@ -42,13 +43,15 @@ summary = top_df.groupby(['event_type', 'location'])['fatalities'].agg(total_dea
 # plot bar chart
 fig = px.bar(summary, x='event_type', y='total_deaths', color='location', color_discrete_sequence=px.colors.qualitative.Dark24, title='Fatalities by Location and Event Type', labels={'event_type' : 'Event Type', 'total_deaths' : 'Fatality Count', 'location' : 'Location'})
 
-# save to html file
-fig.write_html('../output/plot_1.html')
+# save as image
+fig.write_image('../output/plot_1.png')
 
 
-# (ii) For people that drowned due to rip currents, did fatality count differ across ages?
+# (ii)
 
-# query: join fatalities and events on event_id, group by event_type, count total fatalities
+# For people that drowned due to rip currents, did fatality count differ across ages?
+
+# query: join fatalities and events on event_id, count total fatalities that occurred in water attributed to rip currents
 cur.execute("""
     SELECT f.fatality_id, f.fatality_age
     FROM fatalities f
@@ -56,38 +59,60 @@ cur.execute("""
     WHERE e.event_type = 'Rip Current' AND f.fatality_location = 'In Water'
 """)
 
-# drop fatalities with missing age values
-df = pd.DataFrame(cur.fetchall(), columns=['fatality_id', 'age']).dropna()
+# create dataframe
+df = pd.DataFrame(cur.fetchall(), columns=['fatality_id', 'age'])
+
+# drop missing values
+df = df.dropna()
 
 # graph: show distribution of fatality age for rip current events
 fig, ax = plt.subplots(figsize=(6,4))
 
-# ages range from 5 to 78, choose 15 bins where each bin is roughly 5 years
-ax.hist(df['age'], bins=15, alpha=0.5, edgecolor='white')
+# ages range from 5 to 78, choose bins of 5 years
+edges = list(range(5, 85, 5))
+ax.hist(df['age'], bins=edges, alpha=0.5, edgecolor='white')
 ax.set_title('Distribution of Age for In-Water Rip Current Fatalities')
 ax.set_xlabel('Age')
-ax.set_xticks(range(0, 81, 10))
+ax.set_xticks(edges)
 ax.set_ylabel('Fatality Count')
 
+# save as image
 plt.tight_layout()
 plt.savefig('../output/plot_2.png', dpi=150)
 
+# calculate age group statistics
+df['age_group'] = pd.cut(df['age'], bins=edges, right=False)
 
-# (iii) Which event type had the highest overall cost in crop damage? How is this distributed across years?
+summary = df.groupby('age_group', observed=True)['age'].agg(['count', 'mean']).reset_index()
 
-# query: find event type with the overall highest crop damage
+summary['mean'] = summary['mean'].round(0)
+
+# save to markdown
+with open("../output/table_1.md", "w") as file:
+    file.write(summary.to_markdown(index=False))
+
+
+# (iii)
+
+# Which event type had the highest overall cost in crop damage? How is this distributed across years?
+
+# query 1: find the event type with the overall highest crop damage
 cur.execute("""
     SELECT event_type, SUM(damage_crops) as total_crop_damage
     FROM events
     GROUP BY event_type
     ORDER BY total_crop_damage DESC
-    LIMIT 1
+    LIMIT 5
 """)
 
+# save results into a data frame
 crops = pd.DataFrame(cur.fetchall())
-crops.to_html("../output/table_3.html", index=False)
 
-# query: for event type identified, extract damage and begin date information
+# save output to markdown
+with open ("../output/table_2.md", "w") as file:
+    file.write(crops.to_markdown(index=False))
+
+# query 2: for event type identified, extract damage and begin date information
 cur.execute("""
     SELECT event_id, damage_crops, begin_date_time
     FROM events
@@ -104,5 +129,5 @@ summary = df.groupby('year')['damage_crops'].sum().reset_index()
 
 fig = px.bar(summary, x='year', y='damage_crops', title='Crop Damage Cost For Hurricane (Typhoon) Events Across Years', labels={'year' : 'Year', 'damage_crops' : 'Crop Damage Cost'})
 
-# save to html file
-fig.write_html("../output/plot_3.html")
+# save as image
+fig.write_image("../output/plot_3.png")
