@@ -7,6 +7,3 @@ data/
 # database file
 scripts/storm_data.db
 scripts/files.html
-
-# other
-erd/
