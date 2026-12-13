@@ -1,17 +1,34 @@
 ## Project and Data Overview
 
+This project uses NOAA's Storm Events Database, with records from 2016 through 2020. 
+The database documents storms and other significant weather events across 
+the United States. Each record includes the event type, start and end times, 
+location, injuries, fatalities, damage estimates, and a narrative description. 
+For each year, NOAA publishes three files: event details, locations, and 
+fatalities. I used the details and fatalities files for each year to answer 
+my research questions. I excluded the locations files because they did not 
+provide information relevant to my questions and had substantial missingness. 
+The data was downloaded directly from the Storm Events Database website 
+[@citation]. After being loaded and cleaned, it was uploaded to a SQLite 
+database [storm_data.db](/scripts/storm_data.db).
 
-## Decision for Years 2016-2020
+### Decision for Years 2016-2020
 
-Contains the year 2017 which had the longest streak of consecutive
-hurricanes since 1966 and contained multiple major hurricanes including Harvey,
-Irma, and Maria, which resulted in billions of dollars of collective damage.
+I chose 2016 through 2020 because this period includes several of the most 
+destructive hurricane seasons in recent years. In particular, 2017 included 
+Hurricanes Harvey, Irma, and Maria, which affected different regions of the 
+United States and caused billions of dollars in damage [@citation]. The period 
+also includes Hurricanes Florence and Michael in 2018 and the record-setting 
+2020 season. These years provide a useful window for examining damage costs and 
+fatalities. However, since the storm damage in this database is recorded by 
+event type and location rather than by named storm, my results reflect 
+collecitve damage rather than the total cost of any individual hurricane.
 
 ## Entity Relationship Diagram (ERD)
 
-![Entity Relationship Diagram](../erd/erd.png)
+<img src="erd/erd.png" alt="Entity Relationship Diagram" width="600"/>
 
-## ERD Decisions
+### ERD Decisions
 
 In the raw details table, each row represents a single event with an event_id.
 Since multiple events can be connected to one episode and multiple events can
@@ -38,41 +55,57 @@ to other tables because they can vary for each event.
 
 ## Data Cleaning Decisions
 
-Kept missing values in damage_property and damage_crops as NA rather than 
-converting to zero. Zero damage is a valid report, so converting missing values 
-to 0 would assume all unkown values have no damage which is not necessarily
-true, it just means it was unreported. All missing values were already
-standardized and reported as nan.
+After downloading the necessary files, I cleaned the data, starting with the 
+DAMAGE_PROPERTY and DAMAGE_CROPS columns. In the NOAA database, cost estimates 
+are stored as text, with the number abbreviated using "K", "M", or "B" for 
+thousands, millions, and billions. To make these values usable in calculations, 
+I converted them to numeric floats. These columns also contained many missing 
+values. I kept them as missing (NA) rather than converting them to zero. A zero 
+is a valid report of no damage, so converting missing values to zero would 
+assume that every unknown value meant no damage. Conversely, converting all 
+zeros to missing would discard real reports of no damage. Missing values were 
+already encoded uniformly in the raw data as blank cell, so no recoding was needed.
 
-Date and time values were converted to pandas datetime values with the format 
-%d-%b-%y %H:%M:%S. Once standardized to this format, they were restored as 
-strings in the format %Y-%m-%d %H:%M:%S.
+Next, I converted all date and time values to pandas datetime objects, parsing 
+them with the format %d-%b-%y %H:%M:%S. This included BEGIN_DATE_TIME and 
+END_DATE_TIME from the details files and FATALITY_DATE from the fatalities files. 
+I then stored them as strings in the format %Y-%m-%d %H:%M:%S, which sorts 
+correctly as text and can be loaded into the SQLite database. Because events 
+occurred across different parts of the country, the time zone is recorded in 
+CZ_TIMEZONE. However, this column is not uniform, mixing formats such as [your 
+examples, e.g., EST-5 and EST]. I added a column, timezone_offset, giving the 
+difference in hours between the recorded time zone and Coordinated Universal 
+Time (UTC), stored as a float so it can be used in calculations. The date and 
+time columns remain in local time, and the offset allows them to be converted to 
+UTC when needed.
 
-An additional column labeled timezone_offset was added which described the 
-hourly difference between the times in the recorded timezone vs UTC.
+Finally, the STATE column contains both states and non-state regions, including 
+US territories and large bodies of water (for example, Gulf of Mexico). To 
+handle this, I added a column, region_type, labeling each location as a state, 
+territory, or body of water. This keeps the labels more precise than treating 
+every entry as a state. NOAA already provides a unique state_fips code for each 
+region, including territories and bodies of water. I did not remove the non-state 
+events, because they still carry useful information and can be separated from 
+states using region_type. The District of Columbia was kept as its own entry and 
+labeled as a state.
 
-'State' contains non-state regions including US territories and large bodies of 
-water. To handle this, an additional column labeled 'region_type' was added to 
-the data to define if the region is a state, territory, or body of water. This 
-keeps the labels more precise, separating states and non states rather than 
-just labeling everything as state. Additionally, in NOAA data, each region has 
-a specific state_fips, including terittories and bodies of water. Non-state 
-events are not removed from the data as they still carry useful information and 
-can be distinguished from states with a flag. District of Columbia kept as 
-separate state.
+The data contain additional missing values, but none that warrant excluding rows. 
+Fields such as magnitude, flood cause, and category have high missingness. Much 
+of this is expected, since these fields apply only to certain event types, so I 
+did not treat it as a reason to exclude records. Some missingness in fields like 
+magnitude may also reflect unrecorded values rather than inapplicability, however 
+these fields were not used in my analysis. The fields needed throughout the 
+analysis, including EVENT_TYPE, dates, and STATE, are complete, so no rows were 
+dropped at this stage. Missing values in damage and age were handled within the 
+specific questions that used them.
 
-There are additional missing values across the data, but none that warrant 
-exclusion. Features such as magnitude, flood cause, and category have high 
-missingness. However, this is to be expected since these are event specific 
-features that can only be recorded for certain events. All necessary information 
-to conduct the analysis is non missing, so no rows need to be dropped from the 
-data.
-
-When loading the data into the sql database, fatalities raised an error. Four 
-event_id's in fatalities were not in details. Upon further inspection, these 
-fatalities were in earlier months of the year 2016 including january and march. 
-These deaths were likely attributed to events that occured in 2015 which I did 
-not include in my analysis. Therefore, I dropped these four rows.
+When loading the data into the SQLite database, the fatalities table raised a 
+foreign key error. Four event_id values in the fatalities data did not appear in 
+the details data. Upon inspection, these fatalities occurred in early 2016 
+(January and March). They were likely attributed to events that occurred in 2015, 
+which were outside the years included in my analysis. Because these rows could 
+not be linked to an event type or location, I dropped them, removing four fatality 
+records.
 
 ## Research Questions
 
@@ -95,7 +128,9 @@ analysis as that information could be useful. I then created a stacked bar chart
 showing each event type and its total number of fatalities, with each bar colored 
 by the proportion of deaths at each location (Figure 1).
 
-![Figure 1: Fatalities by Event Type and Location, 2016-2020](../output/plot_1.png)
+<img src="output/plot_1.png" alt="Fatalities by event type and location" width="800"/>
+
+*Figure 1: Fatalities by Event Type and Location, 2016-2020*
 
 These results suggest that death location differs clearly by event type. Most
 event types included a range of fatality locations, however some showed more
@@ -133,13 +168,14 @@ fatalities across ages (Figure 2). All ages reported for these events were
 between 5 and 78, spanning a large range of ages for my analysis. I split the 
 histogram into 15 bins, where each bin represented a range of roughly five years. 
 
-![Figure 2: Distribution of Age for In-Water Rip Current Fatalities](../output/plot_2.png)
+<img src="output/plot_2.png" alt="Age distribution of in-water rip current fatalities" width="600"/>
+
+*Figure 2: Distribution of Age for In-Water Rip Current Fatalities*
 
 The distribution has a slight right skew, with more deaths at younger ages. The
 largest number of deaths occurred at ages roughly 15-20, with 48
 deaths recorded in just that group (Table 1).
 
-**Table 1: Death Count and Mean Age for Each Age Group**
 | age_group   |   count |   mean |
 |:------------|--------:|-------:|
 | 5 - 9       |       4 |      6 |
@@ -157,6 +193,8 @@ deaths recorded in just that group (Table 1).
 | 65 - 69     |      10 |     67 |
 | 70 - 74     |      11 |     72 |
 | 75 - 79     |       6 |     76 |
+
+*Table 1: Death Count and Mean Age for Each Age Group*
 
 This was not what I expected from my hypothesis. Deaths at the youngest ages and 
 at older ages were not more common, and instead in-water deaths from rip currents 
@@ -182,7 +220,6 @@ caused the most crop damage across all five years was Hurricanes/Typhoons, with
 a total of roughly 4.9 billion dollars (Table 2). Missing damage values were
 left as missing, so these totals only include events with a recorded estimate.
 
-**Table 2: Total Crop Damage By Event Type, 2016-2020**
 | Event Type          | Damage Cost |
 |:--------------------|------------:|
 | Hurricane (Typhoon) | 4.89925e+09 |
@@ -191,11 +228,15 @@ left as missing, so these totals only include events with a recorded estimate.
 | Tropical Storm      | 4.0337e+08  |
 | Frost/Freeze        | 3.85719e+08 |
 
+*Table 2: Total Crop Damage By Event Type, 2016-2020*
+
 Using the second query, I created a bar chart of the crop damage for this event
 type per year from 2016 to 2020 (Figure 3). This plot showed that 2018 held the
 majority of the damage, about 4.4 billion dollars.
 
-![Figure 3: Crop Damage Costs for Hurricane Events From 2016-2020](../output/plot_3.png)
+<img src="output/plot_3.png" alt="Crop damage from hurricane events by year" width="700"/>
+
+*Figure 3: Crop Damage Costs for Hurricane Events From 2016-2020*
 
 These results were different from my hypothesis, where I expected to see large
 amounts of damage in 2017. After looking into the individual events, I realized
@@ -203,3 +244,29 @@ that there were also some major hurricanes in 2018, notably hurricane Michael
 and hurricane Florence, that affected areas with more farmland. 
 
 ## Limitations and Ethics
+
+A major limitation of this data is that events are only recorded if they are 
+observed and reported. Events that occur in more rural areas may not be observed 
+and therefore can go unreported. This can result in more populated areas having 
+more reports simply because they have more people, not necessarily because more 
+events are occuring in those areas. In addition to reporting bias, many numerical 
+values in the data, such as damage costs, are rough estimates rather than preicse 
+amounts. Further, they are not adjusted for inflation, which can make more recent 
+years appear to have higher damage costs. Since this data goes back to the 1950's, 
+reported costs are not directly comparable between far apart years and would 
+require user adjustment to be fairly compared. Finally, this data contains many 
+missing or ambiguous values that need to be carefully separated or dropped from 
+the analysis. For example, property and crop damage values reported as zero could 
+mean either that no damage occurred or that damage was unknown. In this analysis, 
+I assumed that zeros were true reports of no damage, retaining them as 0 while 
+leaving missing values as NA. In reality, some zeros may be placeholders for 
+unknown damage. As a result, damage totals are likely understated, and results 
+should be interpreted as describing reported damage rather than actual damage.
+
+In addition to these limitations, there are important ethical concerns to be 
+noted when using this data. Fatality records include real people's ages, sexes, 
+locations, and dates of death. Although names and other direct identifiers are 
+not included, these fields combined can make an individual identifiable. 
+Therefore, this information needs to be treated with caution and respect for the 
+individual and their family. In this analysis, fatalities were not reported 
+individually, but rather in large groups to assess overall counts. 
