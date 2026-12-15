@@ -28,16 +28,20 @@ NOAA Storm Data for the years 2016, 2017, 2018, 2019, and 2020.\
 
 ## Steps to Reproduce 
 
-1. Clone repository into git: `git clone (https address from code)`
-2. Create virtual environment: `python3 -m venv .venv`
-3. Activate virtual environment: `source .venv/bin/activate`
-4. Install required packages: `pip install -r requirements.txt`
-5. Move to scripts folder: `cd ./scripts`
-6. Download files from NOAA Storm Events Database: `bash download_data.sh`
-7. Clean data in Python and load into SQLite database: `python3 clean_data.py`
-8. Open database in SQLite: `sqlite3 storm_data.db`
+1. Clone repository into git: `git clone (copy https address from repository)`
+2. Move to repository folder: `cd ./STAT3205-final`
+3. Create virtual environment: `python3 -m venv .venv`
+4. Activate virtual environment: `source .venv/bin/activate`
+5. Install required packages: `pip install -r requirements.txt`
+6. Move to scripts folder: `cd ./scripts`
+7. Download files from NOAA Storm Events Database: `bash download_data.sh`
+8. Clean data in Python and load into SQLite database: `python3 clean_data.py`
+9. Open database in SQLite: `sqlite3 storm_data.db`
   - Turn headers on: `.headers on`
-  - Turn tables mode on: `.mode tables`
+  - Turn table mode on: `.mode table`
   - Run additional queries: `.read queries.sql`
-9. Produce output for research questions: `python3 research_questions.py`
-10. Render the report file: `pandoc report.qmd > report.html`
+  - Quit: `.quit`
+10. Produce output for research questions: `python3 research_questions.py`
+11. Exit scripts folder: `cd ../`
+12. Render the report file: `pandoc report.md > report.html`
+13. Open report: `open report.html`
