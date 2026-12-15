@@ -162,10 +162,10 @@ episodes.columns = episodes.columns.str.lower()
 states = details_df[['STATE_FIPS', 'STATE', 'region_type']].drop_duplicates(subset="STATE_FIPS")
 states.columns = states.columns.str.lower()
 
-events = details_df[['EVENT_ID', 'EPISODE_ID', 'EVENT_TYPE', 'EVENT_NARRATIVE', 'damage_property', 'damage_crops', 'TOR_F_SCALE', 'FLOOD_CAUSE', 'begin_date_time', 'end_date_time', 'cz_timezone_offset', 'STATE_FIPS']]
+events = details_df[['EVENT_ID', 'EPISODE_ID', 'EVENT_TYPE', 'EVENT_NARRATIVE', 'damage_property', 'damage_crops', 'TOR_F_SCALE', 'FLOOD_CAUSE', 'begin_date_time', 'end_date_time', 'cz_timezone_offset', 'STATE_FIPS']].drop_duplicates(subset="EVENT_ID")
 events.columns = events.columns.str.lower()
 
-fatalities = fatalities_df[['FATALITY_ID', 'EVENT_ID', 'FATALITY_TYPE', 'FATALITY_DATE', 'FATALITY_AGE', 'FATALITY_SEX', 'FATALITY_LOCATION']]
+fatalities = fatalities_df[['FATALITY_ID', 'EVENT_ID', 'FATALITY_TYPE', 'FATALITY_DATE', 'FATALITY_AGE', 'FATALITY_SEX', 'FATALITY_LOCATION']].drop_duplicates(subset="FATALITY_ID")
 fatalities.columns = fatalities.columns.str.lower()
 
 # load cleaned DataFrames into sql database 
@@ -182,10 +182,12 @@ con.commit()
 # (1) Rows loaded in each table match the raw data
 n_events = cur.execute("SELECT COUNT(*) FROM events").fetchone()[0]
 n_fatalities = cur.execute("SELECT COUNT(*) FROM fatalities").fetchone()[0]
+n_raw_events = details_df["EVENT_ID"].nunique()
+n_raw_fatalities = fatalities_df["FATALITY_ID"].nunique()
 
-assert n_events == len(details_df), f"Events table has {n_events} rows, raw data has {len(details_df)} rows, row counts do not match"
+assert n_events == n_raw_events, f"Events table has {n_events} rows, raw data has {len(details_df)} rows, row counts do not match"
 
-assert n_fatalities == len(fatalities_df), f"Fatalities table has {n_fatalities} rows, loaded data has {len(fatalities_df)} rows, row counts do not match"
+assert n_fatalities == n_raw_fatalities, f"Fatalities table has {n_fatalities} rows, loaded data has {len(fatalities_df)} rows, row counts do not match"
 
 n_episodes = cur.execute("SELECT COUNT(*) FROM episodes").fetchone()[0]
 n_state_fips = cur.execute("SELECT COUNT(*) FROM states").fetchone()[0]

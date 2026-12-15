@@ -387,7 +387,7 @@ Scales, 2026, (https://www.pythoncharts.com/plotly/plotly-colors/)
 \
 \
 
-## Technical Appendix 
+## Appendix 
 
 **Downloading Data From NOAA Storm Events Database**\
 Download event details and fatalities files for 2016-2020
@@ -653,11 +653,12 @@ states.columns = states.columns.str.lower()
 
 events = details_df[['EVENT_ID', 'EPISODE_ID', 'EVENT_TYPE', 'EVENT_NARRATIVE', 
 'damage_property', 'damage_crops', 'TOR_F_SCALE', 'FLOOD_CAUSE', 'begin_date_time', 
-'end_date_time', 'cz_timezone_offset', 'STATE_FIPS']]
+'end_date_time', 'cz_timezone_offset', 'STATE_FIPS']].drop_duplicates(subset="EVENT_ID")
 events.columns = events.columns.str.lower()
 
 fatalities = fatalities_df[['FATALITY_ID', 'EVENT_ID', 'FATALITY_TYPE', 
 'FATALITY_DATE', 'FATALITY_AGE', 'FATALITY_SEX', 'FATALITY_LOCATION']]
+.drop_duplicates(subset="FATALITY_ID")
 fatalities.columns = fatalities.columns.str.lower()
 
 # load cleaned DataFrames into sql database 
@@ -674,11 +675,13 @@ con.commit()
 # (1) Rows loaded in each table match the raw data
 n_events = cur.execute("SELECT COUNT(*) FROM events").fetchone()[0]
 n_fatalities = cur.execute("SELECT COUNT(*) FROM fatalities").fetchone()[0]
+n_raw_events = details_df["EVENT_ID"].nunique()
+n_raw_fatalities = fatalities_df["FATALITY_ID"].nunique()
 
-assert n_events == len(details_df), f"Events table has {n_events} rows, raw data 
+assert n_events == n_raw_events, f"Events table has {n_events} rows, raw data 
 has {len(details_df)} rows, row counts do not match"
 
-assert n_fatalities == len(fatalities_df), f"Fatalities table has {n_fatalities} 
+assert n_fatalities == n_raw_fatalities, f"Fatalities table has {n_fatalities} 
 rows, loaded data has {len(fatalities_df)} rows, row counts do not match"
 
 n_episodes = cur.execute("SELECT COUNT(*) FROM episodes").fetchone()[0]
@@ -686,23 +689,23 @@ n_state_fips = cur.execute("SELECT COUNT(*) FROM states").fetchone()[0]
 n_raw_episodes = details_df["EPISODE_ID"].nunique()
 n_raw_state_fips = details_df["STATE_FIPS"].nunique()
 
-assert n_episodes == n_raw_episodes, f"Episodes table has {n_episodes} rows, 
-raw data has {n_raw_episodes} rows, row counts do not match"
+assert n_episodes == n_raw_episodes, f"Episodes table has {n_episodes} rows, raw 
+data has {n_raw_episodes} rows, row counts do not match"
 
 assert n_state_fips == n_raw_state_fips, f"States table has {n_state_fips} rows, 
 raw data has {n_raw_state_fips} rows, row counts do not match"
 
 # (2) Every fatalities event exists in the events table
-non_matches = cur.execute("SELECT count(event_id) FROM fatalities WHERE event_id 
+non_matches = cur.execute("SELECT count(event_id) FROM fatalities WHERE event_id
 NOT IN (SELECT event_id FROM events)").fetchone()[0]
 
 assert non_matches == 0, f"{non_matches} fatalities have no matching event" 
 
 # (3) No value for property damage or crop damage is negative 
-negative_property = cur.execute("SELECT COUNT(*) FROM events WHERE damage_property < 0")
-.fetchone()[0]
-negative_crops = cur.execute("SELECT COUNT(*) FROM events WHERE damage_crops < 0")
-.fetchone()[0]
+negative_property = cur.execute("SELECT COUNT(*) FROM events 
+WHERE damage_property < 0").fetchone()[0]
+negative_crops = cur.execute("SELECT COUNT(*) FROM events 
+WHERE damage_crops < 0").fetchone()[0]
 
 assert negative_property == 0 and negative_crops == 0, f"{negative_property} 
 negative property damage values and {negative_crops} negative crop damage values"
@@ -718,7 +721,6 @@ no_match = cur.execute("SELECT count(episode_id) FROM events WHERE episode_id
 NOT IN (SELECT episode_id FROM episodes)").fetchone()[0]
 
 assert no_match == 0, f"{no_match} events have no matching episode_id" 
-
 
 # close connection
 con.close()
