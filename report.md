@@ -368,12 +368,693 @@ Therefore, this information needs to be treated with caution and respect for the
 individual and their family. In this analysis, fatalities were not reported 
 individually, but rather in large groups to assess overall counts. 
 
-[^1]: NOAA National Center for Environmental Information Storm Events Database, (https://www.ncei.noaa.gov/access/storm-events-database/) 
+[^1]: NOAA National Center for Environmental Information Storm Events Database, 
+(https://www.ncei.noaa.gov/access/storm-events-database/) 
 
-[^2]: Americares, Hurricanes 2017 Rebuilding Lives Restoring Health, (https://www.americares.org/emergency-program/ep-hurricanes2017/)
+[^2]: Americares, Hurricanes 2017 Rebuilding Lives Restoring Health, 
+(https://www.americares.org/emergency-program/ep-hurricanes2017/)
 
-[^3]: Daniels, J, Agricultural damage from Hurricane Michael forecast to top $1.3 billion, led by cotton and pecans, CNBC, 2018, (https://www.cnbc.com/2018/10/15/agricultural-damage-from-hurricane-michael-forecast-to-top-1point3-billion.html)
+[^3]: Daniels, J, Agricultural damage from Hurricane Michael forecast to top 
+$1.3 billion, led by cotton and pecans, CNBC, 2018, 
+(https://www.cnbc.com/2018/10/15/agricultural-damage-from-hurricane-michael-forecast-to-top-1point3-billion.html)
 
-[^4]: Hurricane Florence Recovery Recommendations, North Carolina State Government, 2018, (https://www.osbm.nc.gov/documents/files/florence-report-full-rev20181016v10/open) 
+[^4]: Hurricane Florence Recovery Recommendations, North Carolina State Government, 
+2018, (https://www.osbm.nc.gov/documents/files/florence-report-full-rev20181016v10/open) 
 
-[^5]: Python Charts, Plotly Colors: Discrete Palettes, Color Maps, and Continuous Scales, 2026, (https://www.pythoncharts.com/plotly/plotly-colors/)
+[^5]: Python Charts, Plotly Colors: Discrete Palettes, Color Maps, and Continuous 
+Scales, 2026, (https://www.pythoncharts.com/plotly/plotly-colors/)
+
+\
+\
+
+## Technical Appendix 
+
+**Downloading Data From NOAA Storm Events Database**\
+Download event details and fatalities files for 2016-2020
+
+```bash
+# make data directory
+mkdir -p ../data
+
+# make output directory for later use
+mkdir -p ../output
+
+# link website using curl 
+data_site="https://www.ncei.noaa.gov/pub/data/swdi/stormevents/csvfiles/"
+curl "$data_site" > files.html
+
+# find files for chosen years by name
+files=$
+(grep -oE "StormEvents_(details|fatalities)-ftp_v1\.0_d(201[6-9]|2020)_c[0-9]{8}\.csv\.gz" files.html 
+| sort | uniq)
+
+# extract most recent version to use for all files (last version listed)
+version=$(echo "$files" | tail -1 | grep -oE "[0-9]{8}")
+
+# use only files with the selected version
+selected=$(echo "$files" | grep _c"$version")
+
+# for loop to download files for selected years 
+for name in $selected
+do
+    curl "$data_site$name" > "../data/$name"
+    echo "$name" >> "../data/download_log.txt"
+done
+```
+
+**Constructing Database Outline**\
+Set up schema.sql file for the structure of the database.
+
+```sql
+-- turn foreign keys on
+PRAGMA foreign_keys = ON;
+
+-- create table for episodes
+CREATE TABLE episodes (
+    episode_id INTEGER NOT NULL PRIMARY KEY,
+    episode_narrative TEXT
+);
+
+-- create table for states
+CREATE TABLE states (
+    state_fips INTEGER NOT NULL PRIMARY KEY,
+    state TEXT,
+    region_type TEXT
+);
+
+-- create table for events, linked to states and episodes
+CREATE TABLE events (
+    event_id INTEGER NOT NULL PRIMARY KEY,
+    episode_id INTEGER NOT NULL REFERENCES episodes(episode_id),
+    event_type TEXT NOT NULL,
+    event_narrative TEXT,
+    damage_property FLOAT,
+    damage_crops FLOAT,
+    tor_f_scale TEXT,
+    flood_cause TEXT,
+    begin_date_time TEXT NOT NULL,
+    end_date_time TEXT NOT NULL,
+    cz_timezone_offset FLOAT,
+    state_fips INTEGER REFERENCES states(state_fips)
+);
+
+-- create table for fatalities, linked to events by event_id
+CREATE TABLE fatalities (
+    fatality_id INTEGER NOT NULL PRIMARY KEY,
+    event_id INTEGER NOT NULL references events(event_id),
+    fatality_type TEXT,
+    fatality_date TEXT,
+    fatality_age INTEGER,
+    fatality_sex TEXT,
+    fatality_location TEXT
+);
+```
+
+**Cleaning Data and Loading into SQLite Database**\
+Convert damage values to numerical, assess missing values, convert datetimes into 
+storable formats, separate region types, and standardize column names. Load 
+selected columns into database and run five assertions to check the data. 
+
+```python
+import sqlite3
+import pandas as pd
+import numpy as np
+from pathlib import Path
+
+# SQL Database
+
+# initialize database
+con = sqlite3.connect("storm_data.db")
+cur = con.cursor()
+
+# open schema.sql file and read it into sql_script
+with open("schema.sql", "r") as file:
+    script_sql = file.read()
+    
+# pass script_sql into cur.executescript()
+con.execute("PRAGMA foreign_keys = ON")
+cur.executescript(script_sql)
+
+# check correct setup
+cur.execute("SELECT name FROM sqlite_master WHERE type='table';")
+print(cur.fetchall())
+
+# commit changes
+con.commit()
+
+# Load Data
+
+# define function to load each file by type of data stored
+def load_file(data_type):
+
+    # find files with right data type
+    with open("../data/download_log.txt", "r") as file:
+        file_names = [line.strip() for line in file if data_type in line]
+
+    # read data in each selected file 
+    data = [pd.read_csv("../data/" + f) for f in file_names]
+
+    # use pd.concat to combine data into one DataFrame
+    return pd.concat(data, ignore_index=True)
+
+# call function for details and fatalities data
+details_df = load_file("details")
+fatalities_df = load_file("fatalities")
+
+# check data
+print(details_df.shape)
+print(fatalities_df.shape)
+
+# Clean Data
+
+# clean DAMAGE_PROPERTY and DAMAGE_CROPS 
+
+# define function to map letters to associated multiplication value
+def multiplier(letter):
+    if letter == "K":
+        return 1000 # K = one thousand
+    elif letter == "M":
+        return 1000000 # M = one million
+    elif letter == "B":
+        return 1000000000 # B = one billion
+    else:
+        return 1 # no letter = no multiplication needed
+
+# def function to apply multipliers to values 
+def new_values(column):
+    split = column.str.extract(r'^(?P<number>[\d.]+)(?P<letter>[KMB]?)$')
+    multiply = [multiplier(l) for l in split["letter"]]
+    
+    return split["number"].astype(float)*multiply
+
+details_df["damage_property"] = new_values(details_df["DAMAGE_PROPERTY"])
+details_df["damage_crops"] = new_values(details_df["DAMAGE_CROPS"])
+
+# assess missingness
+print(details_df["damage_property"].isnull().sum()) # 60675
+print(details_df["damage_crops"].isnull().sum()) # 59295
+
+# check true zeros 
+print((details_df["damage_property"] == 0).sum()) # 180800
+print((details_df["damage_crops"] == 0).sum()) # 242037
+
+# keep missing values as NA (check that all missing values have same nan code)
+print(details_df["damage_property"].unique())
+print(details_df["damage_crops"].unique())
+
+# clean BEGIN_DATE_TIME and END_DATE_TIME 
+
+# convert to datetime format 
+details_df["begin_date_time"] = pd.to_datetime(details_df["BEGIN_DATE_TIME"],  
+format="%d-%b-%y %H:%M:%S")
+details_df["end_date_time"] = pd.to_datetime(details_df["END_DATE_TIME"],  
+format="%d-%b-%y %H:%M:%S")
+
+# convert back to string
+details_df["begin_date_time"] = details_df["begin_date_time"]
+.dt.strftime("%Y-%m-%d %H:%M:%S")
+details_df["end_date_time"] = details_df["end_date_time"]
+.dt.strftime("%Y-%m-%d %H:%M:%S")
+
+# check that it worked correctly 
+print(details_df["begin_date_time"].head(3))
+
+# clean CZ_TIMEZONE 
+
+# check value types
+print(details_df["CZ_TIMEZONE"].value_counts())
+
+# extract time zone and offset using regex 
+timezone_split = details_df["CZ_TIMEZONE"]
+.str.extract(r'^[A-Z]{3,4}(?P<offset>[+-]?\d+)$')
+
+# create new column with timezone offset stored as floats
+details_df["cz_timezone_offset"] = timezone_split["offset"].astype(float)
+
+# clean STATE 
+
+# check value types and counts
+print(details_df["STATE_FIPS"].value_counts())
+print(details_df["STATE"].value_counts())
+
+# standardize all names to uppercase
+details_df["STATE"] = details_df["STATE"].str.strip().str.upper()
+
+# define which categories are territories or bodies of water
+territory = ['PUERTO RICO', 'AMERICAN SAMOA', 'GUAM', 'VIRGIN ISLANDS', 'ST LAWRENCE R']
+water = ['GULF OF MEXICO', 'ATLANTIC NORTH', 'ATLANTIC SOUTH', 'LAKE MICHIGAN', 
+'LAKE SUPERIOR', 'LAKE ERIE', 'LAKE HURON', 'LAKE ST CLAIR', 'LAKE ONTARIO', 
+'E PACIFIC', 'HAWAII WATERS']
+
+# define classification function
+def classify_region(state):
+    if state in territory:
+        return("territory")
+    elif state in water:
+        return("water")
+    else:
+        return("state")
+
+# apply function to each row
+details_df["region_type"] = [classify_region(state) for state in details_df["STATE"]]
+
+# check count for region_type to ensure it was added correctly
+print(details_df["region_type"].value_counts())
+
+# clean FATALITY_DATE
+
+# convert to datetime then store as string
+fatalities_df["FATALITY_DATE"] = pd.to_datetime(fatalities_df["FATALITY_DATE"], 
+format="%m/%d/%Y %H:%M:%S")
+fatalities_df["FATALITY_DATE"] = fatalities_df["FATALITY_DATE"]
+.dt.strftime("%Y-%m-%d %H:%M:%S")
+
+# Assess Missingness
+
+print(details_df.isnull().sum())
+
+# check event_id in fatalities_df
+missing_id = ~fatalities_df["EVENT_ID"].isin(details_df["EVENT_ID"])
+print(fatalities_df.loc[missing_id, ["EVENT_ID", "FATALITY_DATE"]])
+
+# remove fatalities with missing event_id
+fatalities_df = fatalities_df[~missing_id]
+
+# Add Data to SQL Database
+
+# split into dataframes based on ERD tables and convert column names to lowercase 
+episodes = details_df[['EPISODE_ID', 'EPISODE_NARRATIVE']]
+.drop_duplicates(subset="EPISODE_ID")
+episodes.columns = episodes.columns.str.lower()
+
+states = details_df[['STATE_FIPS', 'STATE', 'region_type']]
+.drop_duplicates(subset="STATE_FIPS")
+states.columns = states.columns.str.lower()
+
+events = details_df[['EVENT_ID', 'EPISODE_ID', 'EVENT_TYPE', 'EVENT_NARRATIVE', 
+'damage_property', 'damage_crops', 'TOR_F_SCALE', 'FLOOD_CAUSE', 'begin_date_time', 
+'end_date_time', 'cz_timezone_offset', 'STATE_FIPS']]
+events.columns = events.columns.str.lower()
+
+fatalities = fatalities_df[['FATALITY_ID', 'EVENT_ID', 'FATALITY_TYPE', 
+'FATALITY_DATE', 'FATALITY_AGE', 'FATALITY_SEX', 'FATALITY_LOCATION']]
+fatalities.columns = fatalities.columns.str.lower()
+
+# load cleaned DataFrames into sql database 
+episodes.to_sql("episodes", con, if_exists="append", index=False)
+states.to_sql("states", con, if_exists="append", index=False)
+events.to_sql("events", con, if_exists="append", index=False)
+fatalities.to_sql("fatalities", con, if_exists="append", index=False)
+
+# commit changes
+con.commit()
+
+# Data Checks
+
+# (1) Rows loaded in each table match the raw data
+n_events = cur.execute("SELECT COUNT(*) FROM events").fetchone()[0]
+n_fatalities = cur.execute("SELECT COUNT(*) FROM fatalities").fetchone()[0]
+
+assert n_events == len(details_df), f"Events table has {n_events} rows, raw data 
+has {len(details_df)} rows, row counts do not match"
+
+assert n_fatalities == len(fatalities_df), f"Fatalities table has {n_fatalities} 
+rows, loaded data has {len(fatalities_df)} rows, row counts do not match"
+
+n_episodes = cur.execute("SELECT COUNT(*) FROM episodes").fetchone()[0]
+n_state_fips = cur.execute("SELECT COUNT(*) FROM states").fetchone()[0]
+n_raw_episodes = details_df["EPISODE_ID"].nunique()
+n_raw_state_fips = details_df["STATE_FIPS"].nunique()
+
+assert n_episodes == n_raw_episodes, f"Episodes table has {n_episodes} rows, 
+raw data has {n_raw_episodes} rows, row counts do not match"
+
+assert n_state_fips == n_raw_state_fips, f"States table has {n_state_fips} rows, 
+raw data has {n_raw_state_fips} rows, row counts do not match"
+
+# (2) Every fatalities event exists in the events table
+non_matches = cur.execute("SELECT count(event_id) FROM fatalities WHERE event_id 
+NOT IN (SELECT event_id FROM events)").fetchone()[0]
+
+assert non_matches == 0, f"{non_matches} fatalities have no matching event" 
+
+# (3) No value for property damage or crop damage is negative 
+negative_property = cur.execute("SELECT COUNT(*) FROM events WHERE damage_property < 0")
+.fetchone()[0]
+negative_crops = cur.execute("SELECT COUNT(*) FROM events WHERE damage_crops < 0")
+.fetchone()[0]
+
+assert negative_property == 0 and negative_crops == 0, f"{negative_property} 
+negative property damage values and {negative_crops} negative crop damage values"
+
+# (4) No event has an end date/time before its begin date/time
+wrong_dates = cur.execute("SELECT COUNT(*) FROM events 
+WHERE end_date_time < begin_date_time").fetchone()[0]
+
+assert wrong_dates == 0, f"{wrong_dates} events end before they begin"
+
+# (5) Every events episode_id exists in the episodes table
+no_match = cur.execute("SELECT count(episode_id) FROM events WHERE episode_id 
+NOT IN (SELECT episode_id FROM episodes)").fetchone()[0]
+
+assert no_match == 0, f"{no_match} events have no matching episode_id" 
+
+
+# close connection
+con.close()
+```
+
+**Running Test Queries on the Database**\
+Create 8 queries and two indices stored in queries.sql to test the database.
+
+```sql
+-- (1) Which episode includes the most events? 
+select episode_id, count(event_id) as n_events 
+from events 
+group by episode_id 
+order by n_events desc limit 1;
+
+-- (2) What were the top five events with the most fatalities? 
+-- When did these events begin and end and what type of event were they?
+select e.event_id, e.begin_date_time, e.end_date_time, e.event_type, 
+count(f.fatality_id) as n_fatalities 
+from events e 
+join fatalities f on e.event_id = f.event_id 
+group by e.event_id 
+order by n_fatalities desc limit 5; 
+
+-- (3) Out of the states where flash floods occurred, which 5 had the least?
+select s.state, count(e.event_id) as n_flash_floods
+from states s
+join events e on e.state_fips = s.state_fips
+where e.event_type = 'Flash Flood' and s.region_type = 'state'
+group by s.state
+order by n_flash_floods asc limit 5;
+
+-- (4) Which event caused the highest combined property and crop damage 
+-- and which state did it occur in? (events with a missing value in either column are excluded)
+select e.event_id, e.event_type, e.damage_property, e.damage_crops, 
+e.damage_property + e.damage_crops as total_damage, s.state
+from events e 
+join states s on e.state_fips = s.state_fips
+order by total_damage desc limit 1;
+
+-- (5) How many events had no fatalities? 
+select count(event_id) n_events 
+from events e 
+where not exists (
+    select 1 from fatalities f where e.event_id = f.event_id
+    );
+
+-- (6) How many tornados occurred for each tor f scale value?
+select tor_f_scale, count(event_id) n_tornados
+from events
+where event_type = 'Tornado'
+group by tor_f_scale;
+
+-- (7) Which state had the most property damage across all five years?
+select s.state, sum(e.damage_property) as property_damage
+from states s 
+join events e on e.state_fips = s.state_fips
+group by s.state
+order by property_damage desc
+limit 1;
+
+-- (8) What was the mean age of fatalities for excessive heat events?
+select avg(f.fatality_age) as mean_age 
+from fatalities f 
+join events e on e.event_id = f.event_id 
+where e.event_type = 'Excessive Heat';
+
+
+-- Index 1 (plan for query 6 before and after indexing)
+
+explain query plan
+select tor_f_scale, count(event_id) n_tornados 
+from events 
+where event_type = 'Tornado' 
+group by tor_f_scale;
+-- QUERY PLAN |--SCAN events `--USE TEMP B-TREE FOR GROUP BY
+
+create index idx_event_type on events (event_type);
+
+explain query plan
+select tor_f_scale, count(event_id) n_tornados 
+from events 
+where event_type = 'Tornado' 
+group by tor_f_scale;
+-- QUERY PLAN |--SEARCH events USING INDEX idx_event_type (event_type=?) 
+--USE TEMP B-TREE FOR GROUP BY
+
+
+-- Index 2 (plan for query 5 before and after indexing)
+
+explain query plan
+select count(event_id) n_events 
+from events e 
+where not exists (
+    select 1 from fatalities f where e.event_id = f.event_id
+    );
+-- QUERY PLAN |--SCAN e USING COVERING INDEX idx_event_type 
+--CORRELATED SCALAR SUBQUERY 1 `--SCAN f
+
+create index idx_fatalities_events on fatalities(event_id);
+
+explain query plan
+select count(event_id) n_events 
+from events e 
+where not exists (
+    select 1 from fatalities f where e.event_id = f.event_id
+    );
+-- QUERY PLAN |--SCAN e USING COVERING INDEX idx_event_type 
+--CORRELATED SCALAR SUBQUERY 1 
+--SEARCH f USING COVERING INDEX idx_fatalities_events (event_id=?)
+```
+
+**Creating a Lookup Function for the Database**\
+Create a function that takes a state as an input and returns all events that 
+occurred in that state.
+
+```python
+import sqlite3
+import pandas as pd
+
+# connect to storm data database 
+con = sqlite3.connect("storm_data.db")
+cur = con.cursor()
+
+# define function event_lookup to lookup events based on user imputed state
+def event_lookup(con, state):
+
+    # convert input to all uppercase to match database format
+    state = state.upper()
+
+    # define query
+    query = """
+    SELECT
+        s.state AS state,
+        e.event_id as event_id
+    FROM states s
+    JOIN events e on e.state_fips = s.state_fips
+    WHERE s.state = ?
+    """
+
+    # return rows of database with desired state 
+    return pd.read_sql(query, con, params=(state,))
+
+# example using California - returns all events from storm_data.db that occured in California
+print(event_lookup(con, 'California'))
+```
+
+           state  event_id
+0     CALIFORNIA    608010\
+1     CALIFORNIA    608014\
+2     CALIFORNIA    608297\
+3     CALIFORNIA    608298\
+4     CALIFORNIA    608299\
+...          ...       ...\
+9469  CALIFORNIA    993428\
+9470  CALIFORNIA    993429\
+9471  CALIFORNIA    993430\
+9472  CALIFORNIA    993431\
+9473  CALIFORNIA    993443\
+
+[9474 rows x 2 columns]
+
+**Analyzing Research Questions**\
+Created Python script that combined queries and Python dataframes to produce 
+tables and plots to answer three research questions.
+
+```python
+#| eval: false
+
+import sqlite3
+import pandas as pd 
+import numpy as np 
+import matplotlib.pyplot as plt
+import plotly.express as px 
+
+# connect to database
+con = sqlite3.connect("storm_data.db")
+cur = con.cursor()
+
+# (i)
+
+# In the fatalities file, where were people when they died and does it depend on the event type? 
+
+# query: find the number of deaths for each location for each event type
+cur.execute("""
+    SELECT e.event_type, f.fatality_location, COUNT(fatality_id) as n_fatalities
+    FROM events e 
+    JOIN fatalities f ON e.event_id = f.event_id
+    WHERE f.fatality_type = 'D'
+    GROUP BY e.event_type, f.fatality_location
+    ORDER BY e.event_type, n_fatalities DESC
+""")
+
+# save results to dataframe 
+df = pd.DataFrame(cur.fetchall(), columns=["event_type", "location", "fatalities"])
+
+# graph: select the event types with the 10 highest overall fatalities, 
+# then show a graphical representation of those fatalities split by location
+
+# find the top 10 event types with the most fatalities overall
+top_events = df.groupby('event_type')['fatalities'].sum()
+.sort_values(ascending=False).reset_index().head(10)
+
+top_df = df[df['event_type'].isin(top_events['event_type'])]
+
+# group by event type and location
+summary = top_df.groupby(['event_type', 'location'])['fatalities']
+.agg(total_deaths='sum').reset_index()
+
+# plot bar chart
+fig = px.bar(summary, x='event_type', y='total_deaths', color='location',
+color_discrete_sequence=px.colors.qualitative.Dark24, 
+title='Fatalities by Location and Event Type', labels={'event_type' : 'Event Type', 
+'total_deaths' : 'Fatality Count', 'location' : 'Location'})
+
+# save as image
+fig.write_image('../output/plot_1.png')
+
+
+# (ii)
+
+# For people that drowned due to rip currents, did fatality count differ across ages?
+
+# query: join fatalities and events on event_id
+# count total fatalities that occurred in water attributed to rip currents
+cur.execute("""
+    SELECT f.fatality_id, f.fatality_age
+    FROM fatalities f
+    JOIN events e ON e.event_id = f.event_id
+    WHERE e.event_type = 'Rip Current' AND f.fatality_location = 'In Water'
+""")
+
+# create dataframe
+df = pd.DataFrame(cur.fetchall(), columns=['fatality_id', 'age'])
+
+# drop missing values
+df = df.dropna()
+
+# graph: show distribution of fatality age for rip current events
+fig, ax = plt.subplots(figsize=(6,4))
+
+# ages range from 5 to 78, choose bins of 5 years
+edges = list(range(5, 85, 5))
+
+ax.hist(df['age'], bins=edges, alpha=0.5, edgecolor='white')
+ax.set_title('Distribution of Age for In-Water Rip Current Fatalities')
+ax.set_xlabel('Age')
+ax.set_xticks(edges)
+ax.set_ylabel('Fatality Count')
+
+# save as image
+plt.tight_layout()
+plt.savefig('../output/plot_2.png', dpi=150)
+
+# calculate age group statistics
+df['age_group'] = pd.cut(df['age'], bins=edges, right=False)
+
+summary = df.groupby('age_group')['age'].agg(['count', 'mean']).reset_index()
+
+summary['mean'] = summary['mean'].round(0)
+
+# save to markdown
+with open("../output/table_1.md", "w") as file:
+    file.write(summary.to_markdown(index=False))
+
+
+# (iii)
+
+# Which event type had the highest overall cost in crop damage? 
+# How is this distributed across years?
+
+# query 1: find the event type with the overall highest crop damage
+cur.execute("""
+    SELECT event_type, SUM(damage_crops) as total_crop_damage
+    FROM events
+    GROUP BY event_type
+    ORDER BY total_crop_damage DESC
+    LIMIT 5
+""")
+
+# save results into a data frame
+crops = pd.DataFrame(cur.fetchall())
+
+# save output to markdown
+with open ("../output/table_2.md", "w") as file:
+    file.write(crops.to_markdown(index=False))
+
+# query 2: for event type identified, extract damage and begin date information
+cur.execute("""
+    SELECT event_id, damage_crops, begin_date_time
+    FROM events
+    WHERE event_type = 'Hurricane (Typhoon)'
+""")
+
+df = pd.DataFrame(cur.fetchall(), 
+columns=['event_id', 'damage_crops', 'begin_date_time'])
+
+# extract year from begin date/time
+df['year'] = df['begin_date_time'].str.extract(r'^(\d{4})')
+
+# graph: plot property damage caused by this event type in each year
+summary = df.groupby('year')['damage_crops'].sum().reset_index()
+
+fig = px.bar(summary, x='year', y='damage_crops', 
+title='Crop Damage Cost For Hurricane (Typhoon) Events Across Years', 
+labels={'year' : 'Year', 'damage_crops' : 'Crop Damage Cost'})
+
+# save as image
+fig.write_image("../output/plot_3.png")
+
+# query 3: separate damage by episode_id and state
+cur.execute("""
+    SELECT e.episode_id, e.event_id, e.damage_crops, e.begin_date_time, s.state
+    FROM events e
+    JOIN states s ON e.state_fips = s.state_fips
+    WHERE e.event_type = 'Hurricane (Typhoon)'
+""")
+
+df = pd.DataFrame(cur.fetchall(), columns=['episode_id', 'event_id', 
+'damage_crops', 'begin_date_time', 'state'])
+
+# use only events that began in 2018
+df['year'] = df['begin_date_time'].str.extract(r'^(\d{4})')
+df_2018 = df[df['year'] == '2018']
+
+# group damage by epsiode_id
+by_episode = df_2018.groupby('episode_id')['damage_crops'].sum()
+.sort_values(ascending=False).reset_index().head(5)
+
+with open ("../output/table_3.md", "w") as file:
+    file.write(by_episode.to_markdown(index=False))
+
+# group damage by state
+by_state = df_2018.groupby('state')['damage_crops'].sum()
+.sort_values(ascending=False).reset_index().head(5)
+
+with open ("../output/table_4.md", "w") as file:
+    file.write(by_state.to_markdown(index=False))
+```
