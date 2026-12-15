@@ -1,3 +1,66 @@
+# Analysis of NOAA Storm Data from 2016 to 2020
+## STAT 3205 Final Project
+### Author: Sadie Bucco                                          
+### Date: 12//17/26
+
+\
+
+## Executive Summary 
+
+### AI Declaration
+I declare that no generative AI tools were used in any part of this project, 
+including the code, the analysis, and the report.\
+\
+Signed: Sadie Bucco
+
+### Abstract
+
+NOAA's Storm Events Database records severe weather events across the United 
+States, collecting large amounts of publicly available data. The 2016-2020 
+window includes multiple severe hurricane seasons, including 2017 (Hurricanes 
+Harvey, Irma, and Maria), which resulted in extremely damages and one 
+of the costliest seasons on record. This project analyzes this time window 
+and asks (1) if the location recorded for each fatality is associated with the 
+event type that caused it, (2) how in-water deaths caused by rip currents 
+distribute across age groups, and (3) whether crop damage costs caused by hurricanes 
+align with the increased overall damage costs from the 2017 hurricane season. To 
+answer these questions, a reproducible pipeline is built that combines 
+data from the event details and fatalities files form the years 2016-2020 into a 
+single, four-table SQLite database connected through foreign keys. Before being 
+loaded into the database, missing values were handled appropriately and damage 
+costs and datetimes were converted. The final database was validated with five 
+assertion checks. Finally, the three research questions were answered with a 
+combination of SQL queries and Python graphs.
+
+### Main Results
+
+The main results from this analysis suggest that (1) fatality location appears to 
+differ by event type, (2) in-water deaths caused by rip currents are higher 
+in the age group 15-19, and (3) crop damage patterns did not match the expected 
+rise in 2017. Visualizing fatality locations per event type showed that certain 
+events do in fact have higher amounts of fatalities for specific locations. 
+These patterns are consistent what would be expected from how each type of event 
+causes harm, such as floods increasing the number of drownings. The analysis 
+covers only the top 10 deadliest events. Looking specifically at in-water deaths 
+caused by rip currents, results showed that the most deaths occurred in ages 15-19, 
+with the largest share of 17% of deaths occurring in this age group. Finally, an 
+analysis of crop damage costs between years showed that 2018 had the highest total 
+crop damage caused by hurricanes at 4.4 billion. Further analysis suggests that 
+this was a result of two major hurricanes in 2018 that had a larger impact on 
+agricultural and farm land.
+
+These results are limited in that they only represent events that were observed 
+and recorded in the NOAA database, damages values are estimates and many damage 
+values are missing, the analysis covers only the 5 year span between 2016 and 
+2020, and the findings can only show association, not direct causation.
+
+\
+\
+\
+\
+\
+\
+
 ## Project and Data Overview
 
 This project uses NOAA's Storm Events Database, with records from 2016 through 2020. 
@@ -9,7 +72,7 @@ fatalities. I used the details and fatalities files for each year to answer
 my research questions. I excluded the locations files because they did not 
 provide information relevant to my questions and had substantial missingness. 
 The data was downloaded directly from the Storm Events Database website 
-[@citation]. After being loaded and cleaned, it was uploaded to a SQLite 
+[^1]. After being loaded and cleaned, it was uploaded to a SQLite 
 database [storm_data.db](/scripts/storm_data.db).
 
 ### Decision for Years 2016-2020
@@ -17,7 +80,7 @@ database [storm_data.db](/scripts/storm_data.db).
 I chose 2016 through 2020 because this period includes several of the most 
 destructive hurricane seasons in recent years. In particular, 2017 included 
 Hurricanes Harvey, Irma, and Maria, which affected different regions of the 
-United States and caused billions of dollars in damage [@citation]. The period 
+United States and caused billions of dollars in damage [^2]. The period 
 also includes Hurricanes Florence and Michael in 2018 and the record-setting 
 2020 season. These years provide a useful window for examining damage costs and 
 fatalities. However, since the storm damage in this database is recorded by 
@@ -72,8 +135,8 @@ END_DATE_TIME from the details files and FATALITY_DATE from the fatalities files
 I then stored them as strings in the format %Y-%m-%d %H:%M:%S, which sorts 
 correctly as text and can be loaded into the SQLite database. Because events 
 occurred across different parts of the country, the time zone is recorded in 
-CZ_TIMEZONE. However, this column is not uniform, mixing formats such as [your 
-examples, e.g., EST-5 and EST]. I added a column, timezone_offset, giving the 
+CZ_TIMEZONE. However, this column is not uniform, mixing formats such as EST-5 
+and GST10. To standardize this, I added a column, timezone_offset, giving the 
 difference in hours between the recorded time zone and Coordinated Universal 
 Time (UTC), stored as a float so it can be used in calculations. The date and 
 time columns remain in local time, and the offset allows them to be converted to 
@@ -105,7 +168,8 @@ the details data. Upon inspection, these fatalities occurred in early 2016
 (January and March). They were likely attributed to events that occurred in 2015, 
 which were outside the years included in my analysis. Because these rows could 
 not be linked to an event type or location, I dropped them, removing four fatality 
-records.
+records. All column names were standardized to lowercase before being loaded into 
+the SQLite database.
 
 ## Research Questions
 
@@ -130,7 +194,7 @@ by the proportion of deaths at each location (Figure 1).
 
 <img src="output/plot_1.png" alt="Fatalities by event type and location" width="800"/>
 
-*Figure 1: Fatalities by Event Type and Location, 2016-2020*
+*Figure 1: Fatalities by Event Type and Location, 2016-2020* [^5]
 
 These results suggest that death location differs clearly by event type. Most
 event types included a range of fatality locations, however some showed more
@@ -173,7 +237,7 @@ histogram into 15 bins, where each bin represented a range of roughly five years
 *Figure 2: Distribution of Age for In-Water Rip Current Fatalities*
 
 The distribution has a slight right skew, with more deaths at younger ages. The
-largest number of deaths occurred at ages roughly 15-20, with 48
+largest number of deaths occurred at ages roughly 15-20, with 48 of the 280
 deaths recorded in just that group (Table 1).
 
 | age_group   |   count |   mean |
@@ -220,28 +284,61 @@ caused the most crop damage across all five years was Hurricanes/Typhoons, with
 a total of roughly 4.9 billion dollars (Table 2). Missing damage values were
 left as missing, so these totals only include events with a recorded estimate.
 
-| Event Type          | Damage Cost |
-|:--------------------|------------:|
-| Hurricane (Typhoon) | 4.89925e+09 |
-| Flood               | 1.86111e+09 |
-| Cold/Wind Chill     | 7.5e+08     |
-| Tropical Storm      | 4.0337e+08  |
-| Frost/Freeze        | 3.85719e+08 |
+| Event Type          | Damage Cost   | USD        |
+|:--------------------|--------------:| ----------:|
+| Hurricane (Typhoon) | 4.89925e+09   | 4.9 B      |
+| Flood               | 1.86111e+09   | 1.86 B     |
+| Cold/Wind Chill     | 7.5e+08       | 750 M      |
+| Tropical Storm      | 4.0337e+08    | 403.37 M   |
+| Frost/Freeze        | 3.85719e+08   | 385.72 M   |
 
 *Table 2: Total Crop Damage By Event Type, 2016-2020*
 
 Using the second query, I created a bar chart of the crop damage for this event
 type per year from 2016 to 2020 (Figure 3). This plot showed that 2018 held the
-majority of the damage, about 4.4 billion dollars.
+majority of the damage, with about 4.4 billion dollars.
 
 <img src="output/plot_3.png" alt="Crop damage from hurricane events by year" width="700"/>
 
 *Figure 3: Crop Damage Costs for Hurricane Events From 2016-2020*
 
 These results were different from my hypothesis, where I expected to see large
-amounts of damage in 2017. After looking into the individual events, I realized
+amounts of crop damage in 2017. After looking into the individual events, I realized
 that there were also some major hurricanes in 2018, notably hurricane Michael 
-and hurricane Florence, that affected areas with more farmland. 
+and hurricane Florence, that affected areas with more farmland causing billions 
+of dollars in agricultural damage [^3][^4]. Upon further inspection, nearly all 
+of the 2018 hurricane crop damage was concentrated in two episode IDs (Table 3), 
+totaling almost the entire 4.4 billion. The damage was also concentrated in two
+states, Georgia and Florida, whose combined damage matched that of the two 
+episodes (Table 4). This suggests that each of the two episodes identified 
+correspond to one of the two states.
+
+|   episode_id |   damage_crops | USD      |
+|-------------:|---------------:|---------:|
+|       130186 |      2.888e+09 | 2.9 B    |
+|       130185 |      1.5e+09   | 1.5 B    |
+|       136010 |      6.25e+06  | 6.25 M   |
+|       143414 |      2e+06     | 2 M      |
+|       129101 |      0         | 0        |
+
+*Table 3: Crop Damage Costs by Episode ID*
+
+| state   |   damage_crops | USD      |
+|:--------|---------------:| --------:|
+| GEORGIA |      2.888e+09 | 2.9 B    |
+| FLORIDA |      1.5e+09   | 1.5 B    |
+| GUAM    |      8.25e+06  | 8.25 M   |
+| ALABAMA |      0         | 0        |
+| HAWAII  |      0         | 0        |
+
+*Table 4: Crop Damage Costs by State*
+
+Because Hurricane Michael caused substantial agricultural damage in both Georgia 
+and Florida and individual storms can have multiple episode IDs, these results 
+suggest that the 2018 crop damage is in fact largely attributed to Hurricane 
+Michael. However, because the NOAA Storm Database does not record specific storm 
+names or episode start dates, this is an assumption based on the data 
+rather than a confirmed finding.
 
 ## Limitations and Ethics
 
@@ -270,3 +367,13 @@ not included, these fields combined can make an individual identifiable.
 Therefore, this information needs to be treated with caution and respect for the 
 individual and their family. In this analysis, fatalities were not reported 
 individually, but rather in large groups to assess overall counts. 
+
+[^1]: NOAA National Center for Environmental Information Storm Events Database, (https://www.ncei.noaa.gov/access/storm-events-database/) 
+
+[^2]: Americares, Hurricanes 2017 Rebuilding Lives Restoring Health, (https://www.americares.org/emergency-program/ep-hurricanes2017/)
+
+[^3]: Daniels, J, Agricultural damage from Hurricane Michael forecast to top $1.3 billion, led by cotton and pecans, CNBC, 2018, (https://www.cnbc.com/2018/10/15/agricultural-damage-from-hurricane-michael-forecast-to-top-1point3-billion.html)
+
+[^4]: Hurricane Florence Recovery Recommendations, North Carolina State Government, 2018, (https://www.osbm.nc.gov/documents/files/florence-report-full-rev20181016v10/open) 
+
+[^5]: Python Charts, Plotly Colors: Discrete Palettes, Color Maps, and Continuous Scales, 2026, (https://www.pythoncharts.com/plotly/plotly-colors/)
