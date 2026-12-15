@@ -1,6 +1,9 @@
 # make data directory
 mkdir -p ../data
 
+# make output directory for later use
+mkdir -p ../output
+
 # link website using curl 
 data_site="https://www.ncei.noaa.gov/pub/data/swdi/stormevents/csvfiles/"
 curl "$data_site" > files.html

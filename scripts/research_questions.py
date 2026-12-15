@@ -2,17 +2,11 @@ import sqlite3
 import pandas as pd 
 import numpy as np 
 import matplotlib.pyplot as plt
-from scipy.stats import norm 
 import plotly.express as px 
-import os
-
-# make output folder for tables and figures
-os.makedirs("../output", exist_ok=True)
 
 # connect to database
 con = sqlite3.connect("storm_data.db")
 cur = con.cursor()
-
 
 # (i)
 
@@ -34,8 +28,9 @@ df = pd.DataFrame(cur.fetchall(), columns=["event_type", "location", "fatalities
 # graph: select the event types with the 10 highest overall fatalities, then show a graphical representation of those fatalities split by location
 
 # find the top 10 event types with the most fatalities overall
-top_events = df.groupby('event_type')['fatalities'].sum().nlargest(10).index
-top_df = df[df['event_type'].isin(top_events)]
+top_events = df.groupby('event_type')['fatalities'].sum().sort_values(ascending=False).reset_index().head(10)
+
+top_df = df[df['event_type'].isin(top_events['event_type'])]
 
 # group by event type and location
 summary = top_df.groupby(['event_type', 'location'])['fatalities'].agg(total_deaths='sum').reset_index()
@@ -70,6 +65,7 @@ fig, ax = plt.subplots(figsize=(6,4))
 
 # ages range from 5 to 78, choose bins of 5 years
 edges = list(range(5, 85, 5))
+
 ax.hist(df['age'], bins=edges, alpha=0.5, edgecolor='white')
 ax.set_title('Distribution of Age for In-Water Rip Current Fatalities')
 ax.set_xlabel('Age')
@@ -83,7 +79,7 @@ plt.savefig('../output/plot_2.png', dpi=150)
 # calculate age group statistics
 df['age_group'] = pd.cut(df['age'], bins=edges, right=False)
 
-summary = df.groupby('age_group', observed=True)['age'].agg(['count', 'mean']).reset_index()
+summary = df.groupby('age_group')['age'].agg(['count', 'mean']).reset_index()
 
 summary['mean'] = summary['mean'].round(0)
 
@@ -131,3 +127,29 @@ fig = px.bar(summary, x='year', y='damage_crops', title='Crop Damage Cost For Hu
 
 # save as image
 fig.write_image("../output/plot_3.png")
+
+# query 3: separate damage by episode_id and state
+cur.execute("""
+    SELECT e.episode_id, e.event_id, e.damage_crops, e.begin_date_time, s.state
+    FROM events e
+    JOIN states s ON e.state_fips = s.state_fips
+    WHERE e.event_type = 'Hurricane (Typhoon)'
+""")
+
+df = pd.DataFrame(cur.fetchall(), columns=['episode_id', 'event_id', 'damage_crops', 'begin_date_time', 'state'])
+
+# use only events that began in 2018
+df['year'] = df['begin_date_time'].str.extract(r'^(\d{4})')
+df_2018 = df[df['year'] == '2018']
+
+# group damage by epsiode_id
+by_episode = df_2018.groupby('episode_id')['damage_crops'].sum().sort_values(ascending=False).reset_index().head(5)
+
+with open ("../output/table_3.md", "w") as file:
+    file.write(by_episode.to_markdown(index=False))
+
+# group damage by state
+by_state = df_2018.groupby('state')['damage_crops'].sum().sort_values(ascending=False).reset_index().head(5)
+
+with open ("../output/table_4.md", "w") as file:
+    file.write(by_state.to_markdown(index=False))
