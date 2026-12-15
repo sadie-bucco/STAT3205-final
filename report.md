@@ -886,8 +886,6 @@ Created Python script that combined queries and Python dataframes to produce
 tables and plots to answer three research questions.
 
 ```python
-#| eval: false
-
 import sqlite3
 import pandas as pd 
 import numpy as np 
