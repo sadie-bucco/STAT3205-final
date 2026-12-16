@@ -57,9 +57,7 @@ values are missing, the analysis covers only the 5 year span between 2016 and
 \
 \
 \
-\
-\
-\
+
 
 ## Project and Data Overview
 
