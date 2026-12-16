@@ -1,7 +1,7 @@
 # Analysis of NOAA Storm Data from 2016 to 2020
 ## STAT 3205 Final Project
 ### Author: Sadie Bucco                                          
-### Date: 12//17/26
+### Date: 12/17/26
 
 \
 
@@ -97,8 +97,8 @@ In the raw details table, each row represents a single event with an event_id.
 Since multiple events can be connected to one episode and multiple events can
 occur in the same state, episode-level and state-level attributes repeat across
 multiple rows. To normalize the schema and avoid redundancy in the data, I
-separated those attributed into their own dedicated tables and linked them to 
-events through foregin keys.
+separated those attributes into their own dedicated tables and linked them to 
+events through foreign keys.
 
 First, I moved episode-level columns to their own 'episodes' table. Because
 multiple events can belong to one episode, storing episode_id in its own table
@@ -111,6 +111,11 @@ Next, I moved state-level columns to their own 'states' lookup table. Since
 multiple events can occur within the same state, storing state and state_fips
 once per unique state avoids repeating state names across event rows. The events
 table can then reference 'states' through state_fips as a foreign key.
+
+I also moved fatality records into a separate 'fatalities' table linked to 
+'events' through event_id. Because a single event can have multiple, one, 
+or even no fatalities, storing them in a separate table preserves the one to 
+many relationship and prevents duplicating event details.
 
 Finally, columns with information specific to an individual event, such as
 event_type, event_narrative, begin_date_time, end_date_time, etc. were not moved
@@ -240,23 +245,23 @@ The distribution has a slight right skew, with more deaths at younger ages. The
 largest number of deaths occurred at ages roughly 15-20, with 48 of the 280
 deaths recorded in just that group (Table 1).
 
-| age_group   |   count |   mean |
-|:------------|--------:|-------:|
-| 5 - 9       |       4 |      6 |
-| 10 - 14     |      22 |     13 |
-| 15 - 19     |      48 |     17 |
-| 20 - 24     |      26 |     22 |
-| 25 - 29     |      26 |     27 |
-| 30 - 34     |      20 |     32 |
-| 35 - 39     |      18 |     37 |
-| 40 - 44     |      13 |     42 |
-| 45 - 49     |      23 |     47 |
-| 50 - 55     |      21 |     52 |
-| 55 - 59     |      15 |     57 |
-| 60 - 64     |      17 |     61 |
-| 65 - 69     |      10 |     67 |
-| 70 - 74     |      11 |     72 |
-| 75 - 79     |       6 |     76 |
+| age_group   |   count |   mean age |
+|:------------|--------:|-----------:|
+| 5 - 9       |       4 |          6 |
+| 10 - 14     |      22 |         13 |
+| 15 - 19     |      48 |         17 |
+| 20 - 24     |      26 |         22 |
+| 25 - 29     |      26 |         27 |
+| 30 - 34     |      20 |         32 |
+| 35 - 39     |      18 |         37 |
+| 40 - 44     |      13 |         42 |
+| 45 - 49     |      23 |         47 |
+| 50 - 55     |      21 |         52 |
+| 55 - 59     |      15 |         57 |
+| 60 - 64     |      17 |         61 |
+| 65 - 69     |      10 |         67 |
+| 70 - 74     |      11 |         72 |
+| 75 - 79     |       6 |         76 |
 
 *Table 1: Death Count and Mean Age for Each Age Group*
 
