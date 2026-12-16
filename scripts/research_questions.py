@@ -36,7 +36,7 @@ top_df = df[df['event_type'].isin(top_events['event_type'])]
 summary = top_df.groupby(['event_type', 'location'])['fatalities'].agg(total_deaths='sum').reset_index()
 
 # plot bar chart
-fig = px.bar(summary, x='event_type', y='total_deaths', color='location', color_discrete_sequence=px.colors.qualitative.Dark24, title='Fatalities by Location and Event Type', labels={'event_type' : 'Event Type', 'total_deaths' : 'Fatality Count', 'location' : 'Location'})
+fig = px.bar(summary, x='event_type', y='total_deaths', color='location', color_discrete_sequence=px.colors.qualitative.Dark24, title='Fatalities by Location and Event Type', labels={'event_type' : 'Event Type', 'total_deaths' : 'Fatality Count (1 person = 1 fatality)', 'location' : 'Fatality Location'})
 
 # save as image
 fig.write_image('../output/plot_1.png')
@@ -68,9 +68,9 @@ edges = list(range(5, 85, 5))
 
 ax.hist(df['age'], bins=edges, alpha=0.5, edgecolor='white')
 ax.set_title('Distribution of Age for In-Water Rip Current Fatalities')
-ax.set_xlabel('Age')
+ax.set_xlabel('Age (in years)')
 ax.set_xticks(edges)
-ax.set_ylabel('Fatality Count')
+ax.set_ylabel('Fatality Count (1 person = 1 fatality)')
 
 # save as image
 plt.tight_layout()
@@ -123,7 +123,7 @@ df['year'] = df['begin_date_time'].str.extract(r'^(\d{4})')
 # graph: plot property damage caused by this event type in each year
 summary = df.groupby('year')['damage_crops'].sum().reset_index()
 
-fig = px.bar(summary, x='year', y='damage_crops', title='Crop Damage Cost For Hurricane (Typhoon) Events Across Years', labels={'year' : 'Year', 'damage_crops' : 'Crop Damage Cost'})
+fig = px.bar(summary, x='year', y='damage_crops', title='Crop Damage Cost For Hurricane (Typhoon) Events Across Years', labels={'year' : 'Year', 'damage_crops' : 'Crop Damage Cost (USD)'})
 
 # save as image
 fig.write_image("../output/plot_3.png")
