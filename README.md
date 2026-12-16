@@ -15,7 +15,7 @@ numerical values, handling missing values, storing datetimes properly, and
 categorizing regions. After cleaning, the data is loaded into the SQLite database 
 where it is validated with five assertion checks. The database is constructed using [schema.sql](scripts/schema.sql) and has four tables: episodes, events, fatalities, 
 and states, which are connected through foreign keys so that they can be queried 
-together. A Python script [research_question.py](scripts/research_question.py) 
+together. A Python script [research_questions.py](scripts/research_question.py) 
 runs SQL queries against the database and loads the results into dataframes, 
 which are then used to analyze the data and create plots that answer the three 
 research questions. 
@@ -28,7 +28,7 @@ NOAA Storm Data for the years 2016, 2017, 2018, 2019, and 2020.\
 
 ## Steps to Reproduce 
 
-Prerequisites: Python3, sqlite3, curl, and pandoc
+Prerequisites: Python3, Git, SQLite3, curl, and pandoc
 
 1. Clone repository into git: `git clone https://github.com/sadie-bucco/STAT3205-final.git`
 2. Move to repository folder: `cd ./STAT3205-final`
