@@ -57,6 +57,7 @@ values are missing, the analysis covers only the 5 year span between 2016 and
 \
 \
 \
+\
 
 
 ## Project and Data Overview
@@ -174,6 +175,8 @@ not be linked to an event type or location, I dropped them, removing four fatali
 records. All column names were standardized to lowercase before being loaded into 
 the SQLite database.
 
+\
+
 ## Research Questions
 
 ### Question 1
@@ -242,6 +245,13 @@ histogram into 15 bins, where each bin represented a range of roughly five years
 The distribution has a slight right skew, with more deaths at younger ages. The
 largest number of deaths occurred at ages roughly 15-20, with 48 of the 280
 deaths recorded in just that group (Table 1).
+
+\
+\
+\
+\
+\
+\
 
 | age_group   |   count |   mean age |
 |:------------|--------:|-----------:|
@@ -325,6 +335,14 @@ correspond to one of the two states.
 |       129101 |      0         | 0        |
 
 *Table 3: Crop Damage Costs by Episode ID*
+
+\
+\
+\
+\
+\
+\
+\
 
 | state   |   damage_crops | USD      |
 |:--------|---------------:| --------:|
