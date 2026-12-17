@@ -411,7 +411,7 @@ Scales, 2026, (https://www.pythoncharts.com/plotly/plotly-colors/)
 ## Appendix 
 
 **Downloading Data From NOAA Storm Events Database**\
-Download event details and fatalities files for 2016-2020
+Download event details and fatalities files for 2016-2020.
 
 ```bash
 # make data directory
